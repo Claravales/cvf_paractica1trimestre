@@ -41,7 +41,9 @@ SELECT *
 FROM sales_uuid su;
 """
 
-# Cantidades de productos por día en los últimos 30 días con datos
+# Cantidades de productos por día en los últimos 30 días con datos.
+# Se excluyen las fechas de 2026: hay una venta suelta de enero de 2026 que se
+# coló en los datos y haría que el "último mes" solo tuviera esa venta.
 CONSULTA_VENTAS_PRODUCTO = """
 SELECT
     date(su.transaction_date) AS dia,
@@ -54,7 +56,9 @@ INNER JOIN products_uuid AS pu
 WHERE date(su.transaction_date) > (
         SELECT date(MAX(transaction_date), '-30 days')
         FROM sales_uuid
+        WHERE transaction_date < '2026-01-01'
     )
+AND su.transaction_date < '2026-01-01'
 AND pu.product_name IS NOT NULL
 GROUP BY
     date(su.transaction_date),
@@ -172,25 +176,50 @@ with tab_productos:
     else:
         dia_inicio = df_totalVentasProducto["dia"].min()
         dia_fin = df_totalVentasProducto["dia"].max()
-        st.caption(f"Ventas de los 30 días anteriores a la última fecha registrada "
-                   f"(del {dia_inicio} al {dia_fin}).")
+        st.caption(f"Ventas de los 30 días anteriores a la última fecha registrada, "
+                   f"sin contar la venta suelta de 2026 (del {dia_inicio} al {dia_fin}).")
 
-        barras = (
-            alt.Chart(df_totalVentasProducto)
-            .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
-            .encode(
-                x=alt.X("dia:T", title="Día"),
-                y=alt.Y("sum(cantidad_total):Q", title="Cantidad vendida"),
-                color=alt.Color("product_name:N", title="Producto",
-                                scale=alt.Scale(range=COLORES_SERIES)),
-                tooltip=[
-                    alt.Tooltip("dia:T", title="Día"),
-                    alt.Tooltip("product_name:N", title="Producto"),
-                    alt.Tooltip("cantidad_total:Q", title="Cantidad vendida"),
-                ],
-            )
+        # Resumen del periodo
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Días con ventas", df_totalVentasProducto["dia"].nunique(), border=True)
+        m2.metric("Productos distintos", df_totalVentasProducto["product_name"].nunique(),
+                  border=True)
+        m3.metric("Unidades vendidas", int(df_totalVentasProducto["cantidad_total"].sum()),
+                  border=True)
+
+        # Solo se dibujan los días con ventas (eje por categorías, no por calendario),
+        # así las barras no quedan perdidas en un eje de 30 días casi vacío.
+        df_barras = df_totalVentasProducto.assign(
+            dia_texto=pd.to_datetime(df_totalVentasProducto["dia"]).dt.strftime("%d/%m/%Y")
         )
-        st.altair_chart(barras, width="stretch")
+        orden_dias = (df_barras.sort_values("dia")["dia_texto"].unique().tolist())
+
+        base_barras = alt.Chart(df_barras).encode(
+            x=alt.X("dia_texto:O", title="Día", sort=orden_dias,
+                    axis=alt.Axis(labelAngle=0)),
+        )
+        barras = base_barras.mark_bar(
+            size=56, cornerRadiusTopLeft=4, cornerRadiusTopRight=4,
+            stroke="#EEF2F7", strokeWidth=2,
+        ).encode(
+            y=alt.Y("sum(cantidad_total):Q", title="Cantidad vendida",
+                    axis=alt.Axis(tickMinStep=1)),
+            color=alt.Color("product_name:N", title="Producto",
+                            scale=alt.Scale(range=COLORES_SERIES),
+                            legend=alt.Legend(orient="bottom")),
+            tooltip=[
+                alt.Tooltip("dia_texto:O", title="Día"),
+                alt.Tooltip("product_name:N", title="Producto"),
+                alt.Tooltip("cantidad_total:Q", title="Cantidad vendida"),
+            ],
+        )
+        # Total de unidades encima de cada barra
+        totales = base_barras.mark_text(dy=-10, fontSize=14, fontWeight="bold",
+                                        color="#1F2937").encode(
+            y=alt.Y("sum(cantidad_total):Q"),
+            text=alt.Text("sum(cantidad_total):Q"),
+        )
+        st.altair_chart((barras + totales).properties(height=380), width="stretch")
 
 # 3. Categorías vendidas en todo el histórico
 with tab_categorias:
