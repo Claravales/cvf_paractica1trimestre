@@ -13,8 +13,15 @@ st.set_page_config(
 # Ruta al fichero SQLite
 ruta_db = "test (1).db"
 
-# Color principal de las gráficas de una sola serie
-COLOR_PRINCIPAL = "#257de0"
+# Color principal de las gráficas de una sola serie (el mismo azul del tema)
+COLOR_PRINCIPAL = "#1E4E8C"
+
+# Colores para las gráficas con varias series (productos y categorías)
+COLORES_SERIES = [
+    "#1E4E8C", "#E07B39", "#2A9D8F", "#E9C46A", "#8E5EA2", "#5B8DB8",
+    "#C8553D", "#6A994E", "#B07AA1", "#7F8C8D", "#3D5A80", "#D4A373",
+    "#94A3B8",
+]
 
 
 @st.cache_data
@@ -93,10 +100,10 @@ fechas_no_nulas = int(df_resultados.transaction_date.notnull().sum())
 
 # --- Indicadores principales -------------------------------------------------
 col1, col2, col3, col4 = st.columns(4)
-col1.metric("Transacciones", f"{len(df_resultados):,}".replace(",", "."))
-col2.metric("Unidades vendidas", f"{int(df_resultados.quantity.sum()):,}".replace(",", "."))
-col3.metric("Con fecha", fechas_no_nulas)
-col4.metric("Sin fecha", fechas_nulas)
+col1.metric("Transacciones", f"{len(df_resultados):,}".replace(",", "."), border=True)
+col2.metric("Unidades vendidas", f"{int(df_resultados.quantity.sum()):,}".replace(",", "."), border=True)
+col3.metric("Con fecha", fechas_no_nulas, border=True)
+col4.metric("Sin fecha", fechas_nulas, border=True)
 
 st.divider()
 
@@ -151,7 +158,8 @@ with tab_productos:
             .encode(
                 x=alt.X("dia:T", title="Día"),
                 y=alt.Y("sum(cantidad_total):Q", title="Cantidad vendida"),
-                color=alt.Color("product_name:N", title="Producto"),
+                color=alt.Color("product_name:N", title="Producto",
+                                scale=alt.Scale(range=COLORES_SERIES)),
                 tooltip=[
                     alt.Tooltip("dia:T", title="Día"),
                     alt.Tooltip("product_name:N", title="Producto"),
@@ -170,10 +178,11 @@ with tab_categorias:
     with col_grafica:
         tarta = (
             alt.Chart(df_totalVentasCategoria)
-            .mark_arc(innerRadius=60, stroke="white", strokeWidth=2)
+            .mark_arc(innerRadius=60, stroke="#EEF2F7", strokeWidth=2)
             .encode(
                 theta=alt.Theta("cantidad_total:Q", title="Cantidad vendida"),
                 color=alt.Color("categoria:N", title="Categoría",
+                                scale=alt.Scale(range=COLORES_SERIES),
                                 sort=df_totalVentasCategoria["categoria"].tolist()),
                 order=alt.Order("cantidad_total:Q", sort="descending"),
                 tooltip=[
