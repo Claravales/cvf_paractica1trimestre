@@ -5,7 +5,7 @@ import altair as alt
 
 # Configuración de la página (tiene que ir antes que cualquier otro st.*)
 st.set_page_config(
-    page_title="Consultas SQL de nuestra tienda",
+    page_title="Consulta de ventas de nuestra tienda",
     page_icon="🛒",
     layout="wide",
 )
@@ -87,12 +87,24 @@ WHERE su.transaction_date >= '2024-01-01'
   AND su.transaction_date < '2024-02-01';
 """
 
+# Número de transacciones por día en enero de 2024 (para la gráfica de línea)
+CONSULTA_ENERO_2024_DIA = """
+SELECT
+    date(su.transaction_date) AS dia,
+    COUNT(*)                  AS transacciones
+FROM sales_uuid su
+WHERE su.transaction_date >= '2024-01-01'
+  AND su.transaction_date < '2024-02-01'
+GROUP BY date(su.transaction_date)
+ORDER BY dia;
+"""
+
 
 # ---------------------------------------------------------------------------
 # Página
 # ---------------------------------------------------------------------------
 
-st.title("🛒 Consultas SQL de nuestra tienda")
+st.title("🛒 Consulta de ventas de nuestra tienda")
 st.caption("Resumen de las ventas registradas en la base de datos de la tienda.")
 
 try:
@@ -100,6 +112,7 @@ try:
     df_totalVentasProducto = consultar(CONSULTA_VENTAS_PRODUCTO)
     df_totalVentasCategoria = consultar(CONSULTA_VENTAS_CATEGORIA)
     df_enero2024 = consultar(CONSULTA_ENERO_2024)
+    df_enero2024_dia = consultar(CONSULTA_ENERO_2024_DIA)
 except Exception as e:
     st.error(f"Error al conectar o consultar la base de datos: {e}")
     st.stop()
@@ -218,6 +231,35 @@ with tab_enero:
     st.caption("Transacciones con fecha entre el 1 y el 31 de enero de 2024.")
     st.metric(label="Total de transacciones encontradas",
               value=len(df_enero2024), border=True)
+
+    # Gráfica de línea con las transacciones de cada día del mes.
+    # Los días sin ventas no salen en la consulta, así que se rellenan con 0
+    # para que la línea baje a cero esos días en vez de saltárselos.
+    dias_enero = pd.date_range("2024-01-01", "2024-01-31", freq="D")
+    df_linea = (
+        df_enero2024_dia
+        .assign(dia=pd.to_datetime(df_enero2024_dia["dia"]))
+        .set_index("dia")
+        .reindex(dias_enero, fill_value=0)
+        .rename_axis("dia")
+        .reset_index()
+    )
+    linea = (
+        alt.Chart(df_linea)
+        .mark_line(color=COLOR_PRINCIPAL, strokeWidth=2,
+                   point=alt.OverlayMarkDef(color=COLOR_PRINCIPAL, size=60))
+        .encode(
+            x=alt.X("dia:T", title="Día", axis=alt.Axis(format="%d %b")),
+            y=alt.Y("transacciones:Q", title="Número de transacciones",
+                    axis=alt.Axis(tickMinStep=1)),
+            tooltip=[
+                alt.Tooltip("dia:T", title="Día", format="%d/%m/%Y"),
+                alt.Tooltip("transacciones:Q", title="Transacciones"),
+            ],
+        )
+    )
+    st.altair_chart(linea, width="stretch")
+
     st.dataframe(df_enero2024, width="stretch")
 
 # 5. Tabla con todas las ventas
