@@ -1,6 +1,7 @@
 import sqlite3
 import pandas as pd
 import streamlit as st
+import altair as alt
 
 # Título de la aplicación
 st.title("Consulta de Transacciones - Enero 2024")
@@ -60,22 +61,57 @@ try:
     with sqlite3.connect(ruta_db) as conn:
         df_totalVentasProducto = pd.read_sql_query(consulta, conn)
 
+    # Gráfica de barras con las cantidades vendidas de cada producto por día
+    st.subheader("Cantidad vendida por producto y día (último mes)")
+    barras = (
+        alt.Chart(df_totalVentasProducto)
+        .mark_bar()
+        .encode(
+            x=alt.X("dia:T", title="Día"),
+            y=alt.Y("sum(cantidad_total):Q", title="Cantidad vendida"),
+            color=alt.Color("product_name:N", title="Producto"),
+            tooltip=[
+                alt.Tooltip("dia:T", title="Día"),
+                alt.Tooltip("product_name:N", title="Producto"),
+                alt.Tooltip("cantidad_total:Q", title="Cantidad vendida"),
+            ],
+        )
+    )
+    st.altair_chart(barras, use_container_width=True)
+
     # Consulta para las cantidades totales por categoria
-    consulta ="""
-        select pu.category , sum(su.quantity)
-        from sales_uuid su
-        left join products_uuid pu 
-            on su.product_id=pu.product_id
-        group by pu.category 
-        --having product_name is not null
-        order by category ;
+    # Sin filtro de fecha: entra todo el histórico, incluidas las ventas con fecha nula.
+    # LEFT JOIN para no perder ventas cuyo producto no existe en products_uuid.
+    consulta = """
+        SELECT
+            COALESCE(pu.category, 'Sin categoría') AS categoria,
+            SUM(su.quantity)                       AS cantidad_total
+        FROM sales_uuid su
+        LEFT JOIN products_uuid pu
+            ON su.product_id = pu.product_id
+        GROUP BY COALESCE(pu.category, 'Sin categoría')
+        ORDER BY cantidad_total DESC;
     """
     with sqlite3.connect(ruta_db) as conn:
-            df_totalVentasCategoria = pd.read_sql_query(consulta, conn)
+        df_totalVentasCategoria = pd.read_sql_query(consulta, conn)
 
-
-
-    
+    # Gráfica de tarta con las categorías vendidas
+    st.subheader("Productos vendidos por categoría (todo el histórico)")
+    tarta = (
+        alt.Chart(df_totalVentasCategoria)
+        .mark_arc()
+        .encode(
+            theta=alt.Theta("cantidad_total:Q", title="Cantidad vendida"),
+            color=alt.Color("categoria:N", title="Categoría",
+                            sort=df_totalVentasCategoria["categoria"].tolist()),
+            order=alt.Order("cantidad_total:Q", sort="descending"),
+            tooltip=[
+                alt.Tooltip("categoria:N", title="Categoría"),
+                alt.Tooltip("cantidad_total:Q", title="Cantidad vendida"),
+            ],
+        )
+    )
+    st.altair_chart(tarta, use_container_width=True)
 
 except Exception as e:
     st.error(f"Error al conectar o consultar la base de datos: {e}")
