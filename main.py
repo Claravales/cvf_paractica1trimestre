@@ -3,115 +3,206 @@ import pandas as pd
 import streamlit as st
 import altair as alt
 
-# Título de la aplicación
-st.title("Consulta de Transacciones - Enero 2024")
+# Configuración de la página (tiene que ir antes que cualquier otro st.*)
+st.set_page_config(
+    page_title="Consultas SQL de nuestra tienda",
+    page_icon="🛒",
+    layout="wide",
+)
 
-# 1. Ruta a tu fichero SQLite (cambia 'tu_base_de_datos.db' por el nombre real de tu archivo)
+# Ruta al fichero SQLite
 ruta_db = "test (1).db"
 
-# 2. Tu consulta SQL
-consulta = """
-SELECT * 
+# Color principal de las gráficas de una sola serie (el mismo azul del tema)
+COLOR_PRINCIPAL = "#1E4E8C"
+
+# Colores para las gráficas con varias series (productos y categorías)
+COLORES_SERIES = [
+    "#1E4E8C", "#E07B39", "#2A9D8F", "#E9C46A", "#8E5EA2", "#5B8DB8",
+    "#C8553D", "#6A994E", "#B07AA1", "#7F8C8D", "#3D5A80", "#D4A373",
+    "#94A3B8",
+]
+
+
+@st.cache_data
+def consultar(consulta: str) -> pd.DataFrame:
+    """Ejecuta una consulta SQL sobre la base de datos y devuelve un DataFrame."""
+    with sqlite3.connect(ruta_db) as conn:
+        return pd.read_sql_query(consulta, conn)
+
+
+# ---------------------------------------------------------------------------
+# Consultas
+# ---------------------------------------------------------------------------
+
+# Todas las ventas
+CONSULTA_VENTAS = """
+SELECT *
 FROM sales_uuid su;
 """
 
+# Cantidades de productos por día en los últimos 30 días con datos
+CONSULTA_VENTAS_PRODUCTO = """
+SELECT
+    date(su.transaction_date) AS dia,
+    pu.product_id,
+    pu.product_name,
+    SUM(su.quantity)          AS cantidad_total
+FROM sales_uuid AS su
+INNER JOIN products_uuid AS pu
+    ON su.product_id = pu.product_id
+WHERE date(su.transaction_date) > (
+        SELECT date(MAX(transaction_date), '-30 days')
+        FROM sales_uuid
+    )
+AND pu.product_name IS NOT NULL
+GROUP BY
+    date(su.transaction_date),
+    pu.product_id,
+    pu.product_name
+ORDER BY
+    dia DESC,
+    pu.product_name;
+"""
+
+# Cantidades totales por categoría.
+# Sin filtro de fecha: entra todo el histórico, incluidas las ventas con fecha nula.
+# LEFT JOIN para no perder ventas cuyo producto no existe en products_uuid.
+CONSULTA_VENTAS_CATEGORIA = """
+SELECT
+    COALESCE(pu.category, 'Sin categoría') AS categoria,
+    SUM(su.quantity)                       AS cantidad_total
+FROM sales_uuid su
+LEFT JOIN products_uuid pu
+    ON su.product_id = pu.product_id
+GROUP BY COALESCE(pu.category, 'Sin categoría')
+ORDER BY cantidad_total DESC;
+"""
+
+
+# ---------------------------------------------------------------------------
+# Página
+# ---------------------------------------------------------------------------
+
+st.title("🛒 Consultas SQL de nuestra tienda")
+st.caption("Resumen de las ventas registradas en la base de datos de la tienda.")
+
 try:
-    # 3. Conectar a la base de datos y ejecutar la consulta
-    with sqlite3.connect(ruta_db) as conn:
-        df_resultados = pd.read_sql_query(consulta, conn)
-
-    # 4. Mostrar resultados en Streamlit
-    st.metric(label="Total de transacciones encontradas", value=len(df_resultados))
-    st.dataframe(df_resultados, use_container_width=True)
-
-    fechas_nulas = len(df_resultados[df_resultados.transaction_date.isnull()])
-    # st.metric(label="Total de transacciones sin fecha", value=fechas_nulas)
-    fechas_no_nulas = len(df_resultados[df_resultados.transaction_date.notnull()])
-    # st.metric(label="Total de transacciones con fecha", value=fechas_no_nulas)
-
-    df_fechas = pd.DataFrame([fechas_nulas, fechas_no_nulas],
-                             columns=["numero_fechas"],
-                             index=["Fechas nulas", "Fechas existentes"])
-    st.bar_chart(data=df_fechas, color="violet")
-
-
-    # Consulta para las cantidades de productos por dia en los ultimos 30 dias
-    consulta = """
-    SELECT
-        date(su.transaction_date) AS dia,
-        pu.product_id,
-        pu.product_name,
-        SUM(su.quantity)          AS cantidad_total
-    FROM sales_uuid AS su
-    INNER JOIN products_uuid AS pu
-        ON su.product_id = pu.product_id
-    WHERE date(su.transaction_date) > (
-            SELECT date(MAX(transaction_date), '-30 days')
-            FROM sales_uuid
-        )
-    AND pu.product_name IS NOT NULL
-    GROUP BY
-        date(su.transaction_date),
-        pu.product_id,
-        pu.product_name
-    ORDER BY
-        dia DESC,
-        pu.product_name;
-    """
-    with sqlite3.connect(ruta_db) as conn:
-        df_totalVentasProducto = pd.read_sql_query(consulta, conn)
-
-    # Gráfica de barras con las cantidades vendidas de cada producto por día
-    st.subheader("Cantidad vendida por producto y día (último mes)")
-    barras = (
-        alt.Chart(df_totalVentasProducto)
-        .mark_bar()
-        .encode(
-            x=alt.X("dia:T", title="Día"),
-            y=alt.Y("sum(cantidad_total):Q", title="Cantidad vendida"),
-            color=alt.Color("product_name:N", title="Producto"),
-            tooltip=[
-                alt.Tooltip("dia:T", title="Día"),
-                alt.Tooltip("product_name:N", title="Producto"),
-                alt.Tooltip("cantidad_total:Q", title="Cantidad vendida"),
-            ],
-        )
-    )
-    st.altair_chart(barras, use_container_width=True)
-
-    # Consulta para las cantidades totales por categoria
-    # Sin filtro de fecha: entra todo el histórico, incluidas las ventas con fecha nula.
-    # LEFT JOIN para no perder ventas cuyo producto no existe en products_uuid.
-    consulta = """
-        SELECT
-            COALESCE(pu.category, 'Sin categoría') AS categoria,
-            SUM(su.quantity)                       AS cantidad_total
-        FROM sales_uuid su
-        LEFT JOIN products_uuid pu
-            ON su.product_id = pu.product_id
-        GROUP BY COALESCE(pu.category, 'Sin categoría')
-        ORDER BY cantidad_total DESC;
-    """
-    with sqlite3.connect(ruta_db) as conn:
-        df_totalVentasCategoria = pd.read_sql_query(consulta, conn)
-
-    # Gráfica de tarta con las categorías vendidas
-    st.subheader("Productos vendidos por categoría (todo el histórico)")
-    tarta = (
-        alt.Chart(df_totalVentasCategoria)
-        .mark_arc()
-        .encode(
-            theta=alt.Theta("cantidad_total:Q", title="Cantidad vendida"),
-            color=alt.Color("categoria:N", title="Categoría",
-                            sort=df_totalVentasCategoria["categoria"].tolist()),
-            order=alt.Order("cantidad_total:Q", sort="descending"),
-            tooltip=[
-                alt.Tooltip("categoria:N", title="Categoría"),
-                alt.Tooltip("cantidad_total:Q", title="Cantidad vendida"),
-            ],
-        )
-    )
-    st.altair_chart(tarta, use_container_width=True)
-
+    df_resultados = consultar(CONSULTA_VENTAS)
+    df_totalVentasProducto = consultar(CONSULTA_VENTAS_PRODUCTO)
+    df_totalVentasCategoria = consultar(CONSULTA_VENTAS_CATEGORIA)
 except Exception as e:
     st.error(f"Error al conectar o consultar la base de datos: {e}")
+    st.stop()
+
+fechas_nulas = int(df_resultados.transaction_date.isnull().sum())
+fechas_no_nulas = int(df_resultados.transaction_date.notnull().sum())
+
+# --- Indicadores principales -------------------------------------------------
+col1, col2, col3, col4 = st.columns(4)
+col1.metric("Transacciones", f"{len(df_resultados):,}".replace(",", "."), border=True)
+col2.metric("Unidades vendidas", f"{int(df_resultados.quantity.sum()):,}".replace(",", "."), border=True)
+col3.metric("Con fecha", fechas_no_nulas, border=True)
+col4.metric("Sin fecha", fechas_nulas, border=True)
+
+st.divider()
+
+# --- Pestañas con cada consulta ---------------------------------------------
+tab_fechas, tab_productos, tab_categorias, tab_datos = st.tabs([
+    "📅 Calidad de las fechas",
+    "📦 Ventas por producto",
+    "🥧 Ventas por categoría",
+    "🗂️ Datos completos",
+])
+
+# 1. Pedidos con fecha nula frente a pedidos con fecha
+with tab_fechas:
+    st.subheader("Pedidos con y sin fecha")
+    st.caption("Número de pedidos cuya fecha de transacción está vacía (null) "
+               "frente a los que la tienen bien.")
+
+    df_fechas = pd.DataFrame({
+        "estado": ["Con fecha", "Sin fecha"],
+        "pedidos": [fechas_no_nulas, fechas_nulas],
+    })
+    base = alt.Chart(df_fechas).encode(
+        x=alt.X("estado:N", title=None, sort=None, axis=alt.Axis(labelAngle=0)),
+        y=alt.Y("pedidos:Q", title="Número de pedidos"),
+    )
+    barras_fechas = base.mark_bar(
+        color=COLOR_PRINCIPAL, size=80,
+        cornerRadiusTopLeft=4, cornerRadiusTopRight=4,
+    ).encode(
+        tooltip=[
+            alt.Tooltip("estado:N", title="Estado"),
+            alt.Tooltip("pedidos:Q", title="Pedidos"),
+        ],
+    )
+    etiquetas_fechas = base.mark_text(dy=-8, fontSize=14).encode(text="pedidos:Q")
+    st.altair_chart(barras_fechas + etiquetas_fechas, width="stretch")
+
+# 2. Cantidades vendidas de cada producto por día en el último mes
+with tab_productos:
+    st.subheader("Cantidad vendida por producto y día (último mes)")
+    if df_totalVentasProducto.empty:
+        st.info("No hay ventas en el último mes de datos.")
+    else:
+        dia_inicio = df_totalVentasProducto["dia"].min()
+        dia_fin = df_totalVentasProducto["dia"].max()
+        st.caption(f"Ventas de los 30 días anteriores a la última fecha registrada "
+                   f"(del {dia_inicio} al {dia_fin}).")
+
+        barras = (
+            alt.Chart(df_totalVentasProducto)
+            .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
+            .encode(
+                x=alt.X("dia:T", title="Día"),
+                y=alt.Y("sum(cantidad_total):Q", title="Cantidad vendida"),
+                color=alt.Color("product_name:N", title="Producto",
+                                scale=alt.Scale(range=COLORES_SERIES)),
+                tooltip=[
+                    alt.Tooltip("dia:T", title="Día"),
+                    alt.Tooltip("product_name:N", title="Producto"),
+                    alt.Tooltip("cantidad_total:Q", title="Cantidad vendida"),
+                ],
+            )
+        )
+        st.altair_chart(barras, width="stretch")
+
+# 3. Categorías vendidas en todo el histórico
+with tab_categorias:
+    st.subheader("Productos vendidos por categoría (todo el histórico)")
+    st.caption("Incluye todas las ventas, también las que tienen la fecha vacía.")
+
+    col_grafica, col_tabla = st.columns([2, 1])
+    with col_grafica:
+        tarta = (
+            alt.Chart(df_totalVentasCategoria)
+            .mark_arc(innerRadius=60, stroke="#EEF2F7", strokeWidth=2)
+            .encode(
+                theta=alt.Theta("cantidad_total:Q", title="Cantidad vendida"),
+                color=alt.Color("categoria:N", title="Categoría",
+                                scale=alt.Scale(range=COLORES_SERIES),
+                                sort=df_totalVentasCategoria["categoria"].tolist()),
+                order=alt.Order("cantidad_total:Q", sort="descending"),
+                tooltip=[
+                    alt.Tooltip("categoria:N", title="Categoría"),
+                    alt.Tooltip("cantidad_total:Q", title="Cantidad vendida"),
+                ],
+            )
+        )
+        st.altair_chart(tarta, width="stretch")
+    with col_tabla:
+        st.dataframe(
+            df_totalVentasCategoria.rename(columns={
+                "categoria": "Categoría",
+                "cantidad_total": "Cantidad vendida",
+            }),
+            hide_index=True,
+            width="stretch",
+        )
+
+# 4. Tabla con todas las ventas
+with tab_datos:
+    st.subheader("Todas las transacciones")
+    st.dataframe(df_resultados, width="stretch")
