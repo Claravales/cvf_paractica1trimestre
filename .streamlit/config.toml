@@ -1,0 +1,12 @@
+# Tema de colores de la página de Streamlit
+[theme]
+base = "light"
+# Azul marino para botones, pestaña activa y elementos destacados
+primaryColor = "#1E4E8C"
+# Fondo de la página: gris azulado muy claro en lugar de blanco
+backgroundColor = "#EEF2F7"
+# Fondo de tarjetas, tablas y barra lateral
+secondaryBackgroundColor = "#DCE3EE"
+# Texto gris oscuro, más suave que el negro puro
+textColor = "#1F2937"
+font = "sans serif"
