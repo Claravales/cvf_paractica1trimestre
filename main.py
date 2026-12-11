@@ -79,6 +79,14 @@ GROUP BY COALESCE(pu.category, 'Sin categoría')
 ORDER BY cantidad_total DESC;
 """
 
+# Transacciones de enero de 2024 (consulta original del repo cvf_dashboard)
+CONSULTA_ENERO_2024 = """
+SELECT su.transaction_id
+FROM sales_uuid su
+WHERE su.transaction_date >= '2024-01-01'
+  AND su.transaction_date < '2024-02-01';
+"""
+
 
 # ---------------------------------------------------------------------------
 # Página
@@ -91,6 +99,7 @@ try:
     df_resultados = consultar(CONSULTA_VENTAS)
     df_totalVentasProducto = consultar(CONSULTA_VENTAS_PRODUCTO)
     df_totalVentasCategoria = consultar(CONSULTA_VENTAS_CATEGORIA)
+    df_enero2024 = consultar(CONSULTA_ENERO_2024)
 except Exception as e:
     st.error(f"Error al conectar o consultar la base de datos: {e}")
     st.stop()
@@ -108,10 +117,11 @@ col4.metric("Sin fecha", fechas_nulas, border=True)
 st.divider()
 
 # --- Pestañas con cada consulta ---------------------------------------------
-tab_fechas, tab_productos, tab_categorias, tab_datos = st.tabs([
+tab_fechas, tab_productos, tab_categorias, tab_enero, tab_datos = st.tabs([
     "📅 Calidad de las fechas",
     "📦 Ventas por producto",
     "🥧 Ventas por categoría",
+    "📆 Enero 2024",
     "🗂️ Datos completos",
 ])
 
@@ -202,7 +212,15 @@ with tab_categorias:
             width="stretch",
         )
 
-# 4. Tabla con todas las ventas
+# 4. Transacciones de enero de 2024
+with tab_enero:
+    st.subheader("Transacciones de enero de 2024")
+    st.caption("Transacciones con fecha entre el 1 y el 31 de enero de 2024.")
+    st.metric(label="Total de transacciones encontradas",
+              value=len(df_enero2024), border=True)
+    st.dataframe(df_enero2024, width="stretch")
+
+# 5. Tabla con todas las ventas
 with tab_datos:
     st.subheader("Todas las transacciones")
     st.dataframe(df_resultados, width="stretch")
