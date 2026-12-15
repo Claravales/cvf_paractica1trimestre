@@ -29,6 +29,25 @@ docker build -t dashboard .
 docker run -p 8501:8501 dashboard
 ```
 
+## Con Podman
+
+Se usa el mismo `Dockerfile`, los comandos son casi iguales que con Docker:
+
+```bash
+podman build -t dashboard .
+podman run --rm -p 8501:8501 dashboard
+```
+
+Luego abres http://localhost:8501 en el navegador. Para pararlo, `Ctrl+C` en la terminal (con `--rm` el contenedor se borra solo al pararlo).
+
+Si quieres que se quede en segundo plano:
+
+```bash
+podman run -d --name dashboard -p 8501:8501 dashboard
+podman stop dashboard   # para pararlo
+podman rm dashboard     # para borrarlo
+```
+
 ## Archivos
 
 - `main.py`: el código de la página y las consultas SQL.
