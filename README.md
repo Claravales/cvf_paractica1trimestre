@@ -7,7 +7,7 @@ Es un dashboard hecho con Streamlit que saca gráficas de las ventas de la tiend
 Arriba salen unos números resumen y luego hay pestañas:
 
 - **Calidad de las fechas:** cuántos pedidos tienen la fecha a null y cuántos la tienen bien.
-- **Ventas por producto:** lo que se vendió de cada producto cada día del último mes que hay datos. La venta de 2026 no la cuento porque se coló.
+- **Ventas por producto:** lo que se vendió de cada producto cada día del último mes que hay datos.
 - **Ventas por categoría:** gráfica de tarta con las categorías vendidas desde siempre (también las que tienen la fecha a null).
 - **Enero 2024:** las transacciones de enero de 2024, con una gráfica de línea por día.
 - **Datos completos:** la tabla con todas las ventas.
