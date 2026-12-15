@@ -2,6 +2,14 @@
 
 Es un dashboard hecho con Streamlit que saca gráficas de las ventas de la tienda. Los datos están en la base de datos `test (1).db` (SQLite).
 
+## Índice
+
+- [Qué sale en la página](#qué-sale-en-la-página)
+- [Cómo arrancarlo](#cómo-arrancarlo)
+- [Con Docker](#con-docker)
+- [Con Podman](#con-podman)
+- [Archivos](#archivos)
+
 ## Qué sale en la página
 
 Arriba salen unos números resumen y luego hay pestañas:
