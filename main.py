@@ -5,7 +5,7 @@ import altair as alt
 
 # Configuración de la página (tiene que ir antes que cualquier otro st.*)
 st.set_page_config(
-    page_title="Consulta de ventas de nuestra tienda",
+    page_title="Consulta de ventas de nuestra tienda - Clara Vales",
     page_icon="🛒",
     layout="wide",
 )
@@ -113,6 +113,12 @@ ORDER BY estado;
 """
 
 
+def titulo_grafica(texto: str, subtitulo: str) -> alt.TitleParams:
+    """Título de una gráfica, con un subtítulo que explica cómo está ordenada."""
+    return alt.TitleParams(text=texto, subtitle=subtitulo, anchor="start",
+                           fontSize=16, subtitleColor="#4B5563")
+
+
 def mostrar_sql(*consultas: str) -> None:
     """Muestra, con su subtítulo, el código SQL de las consultas usadas en una sección."""
     st.markdown("#### 🧾 Consulta SQL")
@@ -124,7 +130,7 @@ def mostrar_sql(*consultas: str) -> None:
 # Página
 # ---------------------------------------------------------------------------
 
-st.title("🛒 Consulta de ventas de nuestra tienda")
+st.title("🛒 Consulta de ventas de nuestra tienda - Clara Vales")
 st.caption("Resumen de las ventas registradas en la base de datos de la tienda.")
 
 try:
@@ -167,7 +173,9 @@ with tab_fechas:
 
     st.markdown("#### 📊 Gráfica")
     base = alt.Chart(df_fechas).encode(
-        x=alt.X("estado:N", title=None, sort=None, axis=alt.Axis(labelAngle=0)),
+        # Ordenadas de más a menos pedidos
+        x=alt.X("estado:N", title="Estado de la fecha de la transacción", sort="-y",
+                axis=alt.Axis(labelAngle=0)),
         y=alt.Y("pedidos:Q", title="Número de pedidos"),
     )
     barras_fechas = base.mark_bar(
@@ -180,7 +188,12 @@ with tab_fechas:
         ],
     )
     etiquetas_fechas = base.mark_text(dy=-8, fontSize=14).encode(text="pedidos:Q")
-    st.altair_chart(barras_fechas + etiquetas_fechas, width="stretch")
+    st.altair_chart(
+        (barras_fechas + etiquetas_fechas).properties(
+            title=titulo_grafica("Pedidos según si tienen fecha o no",
+                                 "Ordenado de más a menos pedidos")),
+        width="stretch",
+    )
 
     mostrar_sql(CONSULTA_FECHAS)
 
@@ -213,14 +226,14 @@ with tab_productos:
 
         st.markdown("#### 📊 Gráfica")
         base_barras = alt.Chart(df_barras).encode(
-            x=alt.X("dia_texto:O", title="Día", sort=orden_dias,
+            x=alt.X("dia_texto:O", title="Día de la venta", sort=orden_dias,
                     axis=alt.Axis(labelAngle=0)),
         )
         barras = base_barras.mark_bar(
             size=56, cornerRadiusTopLeft=4, cornerRadiusTopRight=4,
             stroke="#EEF2F7", strokeWidth=2,
         ).encode(
-            y=alt.Y("sum(cantidad_total):Q", title="Cantidad vendida",
+            y=alt.Y("sum(cantidad_total):Q", title="Cantidad vendida (unidades)",
                     axis=alt.Axis(tickMinStep=1)),
             color=alt.Color("product_name:N", title="Producto",
                             scale=alt.Scale(range=COLORES_SERIES),
@@ -237,7 +250,13 @@ with tab_productos:
             y=alt.Y("sum(cantidad_total):Q"),
             text=alt.Text("sum(cantidad_total):Q"),
         )
-        st.altair_chart((barras + totales).properties(height=380), width="stretch")
+        st.altair_chart(
+            (barras + totales).properties(
+                height=380,
+                title=titulo_grafica("Unidades vendidas de cada producto por día",
+                                     "Ordenado por fecha, del día más antiguo al más reciente")),
+            width="stretch",
+        )
 
     mostrar_sql(CONSULTA_VENTAS_PRODUCTO)
 
@@ -253,8 +272,8 @@ with tab_categorias:
             alt.Chart(df_totalVentasCategoria)
             .mark_arc(innerRadius=60, stroke="#EEF2F7", strokeWidth=2)
             .encode(
-                theta=alt.Theta("cantidad_total:Q", title="Cantidad vendida"),
-                color=alt.Color("categoria:N", title="Categoría",
+                theta=alt.Theta("cantidad_total:Q", title="Cantidad vendida (unidades)"),
+                color=alt.Color("categoria:N", title="Categoría de producto",
                                 scale=alt.Scale(range=COLORES_SERIES),
                                 sort=df_totalVentasCategoria["categoria"].tolist()),
                 order=alt.Order("cantidad_total:Q", sort="descending"),
@@ -264,7 +283,12 @@ with tab_categorias:
                 ],
             )
         )
-        st.altair_chart(tarta, width="stretch")
+        st.altair_chart(
+            tarta.properties(
+                title=titulo_grafica("Unidades vendidas por categoría",
+                                     "Ordenado de la categoría que más vende a la que menos")),
+            width="stretch",
+        )
     with col_tabla:
         st.dataframe(
             df_totalVentasCategoria.rename(columns={
@@ -302,7 +326,7 @@ with tab_enero:
         .mark_line(color=COLOR_PRINCIPAL, strokeWidth=2,
                    point=alt.OverlayMarkDef(color=COLOR_PRINCIPAL, size=60))
         .encode(
-            x=alt.X("dia:T", title="Día", axis=alt.Axis(format="%d %b")),
+            x=alt.X("dia:T", title="Día de enero de 2024", axis=alt.Axis(format="%d/%m")),
             y=alt.Y("transacciones:Q", title="Número de transacciones",
                     axis=alt.Axis(tickMinStep=1)),
             tooltip=[
@@ -311,7 +335,12 @@ with tab_enero:
             ],
         )
     )
-    st.altair_chart(linea, width="stretch")
+    st.altair_chart(
+        linea.properties(
+            title=titulo_grafica("Transacciones por día en enero de 2024",
+                                 "Ordenado por fecha, del 1 al 31 de enero")),
+        width="stretch",
+    )
 
     st.markdown("#### 📋 Transacciones encontradas")
     st.dataframe(df_enero2024, width="stretch")
