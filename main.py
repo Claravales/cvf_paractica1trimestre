@@ -99,6 +99,26 @@ GROUP BY date(su.transaction_date)
 ORDER BY dia;
 """
 
+# Número de pedidos con la fecha a null y con la fecha bien
+CONSULTA_FECHAS = """
+SELECT
+    CASE
+        WHEN su.transaction_date IS NULL THEN 'Sin fecha'
+        ELSE 'Con fecha'
+    END      AS estado,
+    COUNT(*) AS pedidos
+FROM sales_uuid su
+GROUP BY estado
+ORDER BY estado;
+"""
+
+
+def mostrar_sql(*consultas: str) -> None:
+    """Muestra, con su subtítulo, el código SQL de las consultas usadas en una sección."""
+    st.markdown("#### 🧾 Consulta SQL")
+    for consulta in consultas:
+        st.code(consulta.strip(), language="sql")
+
 
 # ---------------------------------------------------------------------------
 # Página
@@ -113,6 +133,7 @@ try:
     df_totalVentasCategoria = consultar(CONSULTA_VENTAS_CATEGORIA)
     df_enero2024 = consultar(CONSULTA_ENERO_2024)
     df_enero2024_dia = consultar(CONSULTA_ENERO_2024_DIA)
+    df_fechas = consultar(CONSULTA_FECHAS)
 except Exception as e:
     st.error(f"Error al conectar o consultar la base de datos: {e}")
     st.stop()
@@ -144,10 +165,7 @@ with tab_fechas:
     st.caption("Número de pedidos cuya fecha de transacción está vacía (null) "
                "frente a los que la tienen bien.")
 
-    df_fechas = pd.DataFrame({
-        "estado": ["Con fecha", "Sin fecha"],
-        "pedidos": [fechas_no_nulas, fechas_nulas],
-    })
+    st.markdown("#### 📊 Gráfica")
     base = alt.Chart(df_fechas).encode(
         x=alt.X("estado:N", title=None, sort=None, axis=alt.Axis(labelAngle=0)),
         y=alt.Y("pedidos:Q", title="Número de pedidos"),
@@ -164,6 +182,8 @@ with tab_fechas:
     etiquetas_fechas = base.mark_text(dy=-8, fontSize=14).encode(text="pedidos:Q")
     st.altair_chart(barras_fechas + etiquetas_fechas, width="stretch")
 
+    mostrar_sql(CONSULTA_FECHAS)
+
 # 2. Cantidades vendidas de cada producto por día en el último mes
 with tab_productos:
     st.subheader("Cantidad vendida por producto y día (último mes)")
@@ -176,6 +196,7 @@ with tab_productos:
                    f"(del {dia_inicio} al {dia_fin}).")
 
         # Resumen del periodo
+        st.markdown("#### 📌 Resumen del periodo")
         m1, m2, m3 = st.columns(3)
         m1.metric("Días con ventas", df_totalVentasProducto["dia"].nunique(), border=True)
         m2.metric("Productos distintos", df_totalVentasProducto["product_name"].nunique(),
@@ -190,6 +211,7 @@ with tab_productos:
         )
         orden_dias = (df_barras.sort_values("dia")["dia_texto"].unique().tolist())
 
+        st.markdown("#### 📊 Gráfica")
         base_barras = alt.Chart(df_barras).encode(
             x=alt.X("dia_texto:O", title="Día", sort=orden_dias,
                     axis=alt.Axis(labelAngle=0)),
@@ -217,11 +239,14 @@ with tab_productos:
         )
         st.altair_chart((barras + totales).properties(height=380), width="stretch")
 
+    mostrar_sql(CONSULTA_VENTAS_PRODUCTO)
+
 # 3. Categorías vendidas en todo el histórico
 with tab_categorias:
     st.subheader("Productos vendidos por categoría (todo el histórico)")
     st.caption("Incluye todas las ventas, también las que tienen la fecha vacía.")
 
+    st.markdown("#### 📊 Gráfica")
     col_grafica, col_tabla = st.columns([2, 1])
     with col_grafica:
         tarta = (
@@ -250,6 +275,8 @@ with tab_categorias:
             width="stretch",
         )
 
+    mostrar_sql(CONSULTA_VENTAS_CATEGORIA)
+
 # 4. Transacciones de enero de 2024
 with tab_enero:
     st.subheader("Transacciones de enero de 2024")
@@ -257,6 +284,7 @@ with tab_enero:
     st.metric(label="Total de transacciones encontradas",
               value=len(df_enero2024), border=True)
 
+    st.markdown("#### 📈 Gráfica")
     # Gráfica de línea con las transacciones de cada día del mes.
     # Los días sin ventas no salen en la consulta, así que se rellenan con 0
     # para que la línea baje a cero esos días en vez de saltárselos.
@@ -285,9 +313,14 @@ with tab_enero:
     )
     st.altair_chart(linea, width="stretch")
 
+    st.markdown("#### 📋 Transacciones encontradas")
     st.dataframe(df_enero2024, width="stretch")
+
+    mostrar_sql(CONSULTA_ENERO_2024, CONSULTA_ENERO_2024_DIA)
 
 # 5. Tabla con todas las ventas
 with tab_datos:
     st.subheader("Todas las transacciones")
     st.dataframe(df_resultados, width="stretch")
+
+    mostrar_sql(CONSULTA_VENTAS)
