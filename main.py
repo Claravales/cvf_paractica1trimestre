@@ -41,9 +41,7 @@ SELECT *
 FROM sales_uuid su;
 """
 
-# Cantidades de productos por día en los últimos 30 días con datos.
-# Se excluyen las fechas de 2026: hay una venta suelta de enero de 2026 que se
-# coló en los datos y haría que el "último mes" solo tuviera esa venta.
+# Cantidades de productos por día en los últimos 30 días con datos
 CONSULTA_VENTAS_PRODUCTO = """
 SELECT
     date(su.transaction_date) AS dia,
@@ -56,9 +54,7 @@ INNER JOIN products_uuid AS pu
 WHERE date(su.transaction_date) > (
         SELECT date(MAX(transaction_date), '-30 days')
         FROM sales_uuid
-        WHERE transaction_date < '2026-01-01'
     )
-AND su.transaction_date < '2026-01-01'
 AND pu.product_name IS NOT NULL
 GROUP BY
     date(su.transaction_date),
@@ -176,8 +172,8 @@ with tab_productos:
     else:
         dia_inicio = df_totalVentasProducto["dia"].min()
         dia_fin = df_totalVentasProducto["dia"].max()
-        st.caption(f"Ventas de los 30 días anteriores a la última fecha registrada, "
-                   f"sin contar la venta suelta de 2026 (del {dia_inicio} al {dia_fin}).")
+        st.caption(f"Ventas de los 30 días anteriores a la última fecha registrada "
+                   f"(del {dia_inicio} al {dia_fin}).")
 
         # Resumen del periodo
         m1, m2, m3 = st.columns(3)
